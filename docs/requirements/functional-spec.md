@@ -140,8 +140,8 @@ flowchart TD
   - `NanumSquareEB` ➔ `/fonts/NanumSquareEB.ttf`
   - `NanumSquareB` ➔ `/fonts/NanumSquareB_1.ttf`
   - `NanumSquareR` ➔ `/fonts/NanumSquareR.ttf`
-  - `AppleSDGothicNeoL00` / `AppleSDGothicNeo` ➔ `/fonts/NanumSquareR.ttf`
-  - `AppleSDGothicNeoB00` / `AppleSDGothicNeoB` ➔ `/fonts/NanumSquareB_1.ttf`
+  - 제일 외 양식에서만 `AppleSDGothicNeoL00` / `AppleSDGothicNeo` ➔ `/fonts/NanumSquareR.ttf`
+  - 제일 외 양식에서만 `AppleSDGothicNeoB00` / `AppleSDGothicNeoB` ➔ `/fonts/NanumSquareB_1.ttf`
 
 ---
 
@@ -179,7 +179,7 @@ flowchart TD
   - 슬로건은 K80이다. 앞뒷면 모두 X 35, Y 232, 폭 143을 적용한다.
   - 원본이 바뀌면 `frontend`에서 `node scripts/generate-cheil-artwork.mjs "<EPS 폴더>"`로 도형 데이터를 다시 생성한다.
 - **주소 및 연락처 블록 (Address & Contacts)**:
-  - **폰트**: `AppleSDGothicNeoL00` 7pt (일반 텍스트), `AppleSDGothicNeoB00` 7pt (웹사이트)
+  - **폰트** — Illustrator에서 동일한 글꼴을 찾도록 주소와 연락처는 `NanumSquareR` 7pt, 웹사이트는 `NanumSquareB` 7pt로 기록한다. 두 글꼴 모두 실제 PostScript 이름을 사용한다.
   - **자간**: **`-30` em** (`{ charSpace: -0.24 }`)
   - **앞면 국문 레이아웃**:
     - 주소 Line 1: `151`

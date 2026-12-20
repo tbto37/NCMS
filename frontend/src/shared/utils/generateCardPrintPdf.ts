@@ -593,11 +593,14 @@ function renderPureNativeTextStream(
   }
 
   // 4. 연락처 (T, M, E - 제일엔지니어링 자간 앞면 0.5VA, 뒷면 0.25VA 적용)
+  // Illustrator가 설치된 글꼴을 찾도록 제일 양식만 TTF의 PostScript 이름을 사용한다.
+  const cheilRegular = cheil ? "NanumSquareR" : "AppleSDGothicNeoL00";
+  const cheilBold = cheil ? "NanumSquareB" : "AppleSDGothicNeoB00";
   if (key === "cheil" && config.fields.telAndFax && (currentData.telephone || currentData.fax)) {
     const text = !isBack
       ? `${currentData.telephone ? `${isCheilOffice ? "전화 :" : "대표 :"} ${currentData.telephone}` : ""}${currentData.telephone && currentData.fax ? "   " : ""}${currentData.fax ? `팩스 : ${currentData.fax}` : ""}`
       : `${currentData.telephone ? `Tel: ${currentData.telephone}` : ""}${currentData.telephone && currentData.fax ? "   " : ""}${currentData.fax ? `Fax: ${currentData.fax}` : ""}`;
-    doc.setFont("AppleSDGothicNeoL00", "normal");
+    doc.setFont(cheilRegular, "normal");
     doc.setFontSize(7);
     doc.setTextColor(30, 41, 59);
     doc.text(text, config.fields.telAndFax.x * sx, (cheilY.telAndFax + 7 * 0.76) * sy, { charSpace: cheilBottomCharSpace });
@@ -620,7 +623,7 @@ function renderPureNativeTextStream(
     const text = key === "cheil"
       ? (!isBack ? `직통 : ${currentData.directTelephone}` : `Dir: ${currentData.directTelephone}`)
       : `Dir ${currentData.directTelephone}`;
-    doc.setFont(key === "cheil" ? "AppleSDGothicNeoL00" : "NanumSquareB", "normal");
+    doc.setFont(key === "cheil" ? cheilRegular : "NanumSquareB", "normal");
     doc.setFontSize(key === "cheil" ? 7 : (key === "hanmi" ? 7 : 12.5 * 0.35));
     doc.setTextColor(30, 41, 59);
     if (key === "cheil") {
@@ -636,7 +639,7 @@ function renderPureNativeTextStream(
       : `+82 (0)${currentData.mobile.replace(/^0/, "")}`;
     const xBase = key === "hanmi" ? (config.fields.mobile?.x || 268) : config.fields.mobile.x;
     const yVal = ((key === "cheil" ? cheilY.mobile : cardY.mobile) + 7 * 0.76) * sy;
-    doc.setFont(key === "cheil" ? "AppleSDGothicNeoL00" : "NanumSquareB", "normal");
+    doc.setFont(key === "cheil" ? cheilRegular : "NanumSquareB", "normal");
     doc.setFontSize(key === "cheil" ? 7 : (key === "hanmi" ? 7 : 12.5 * 0.35));
     doc.setTextColor(30, 41, 59);
     if (key === "hanmi") {
@@ -650,7 +653,7 @@ function renderPureNativeTextStream(
   if (config.fields.email && currentData.email) {
     const xBase = config.fields.email?.x || 268;
     const yVal = ((key === "cheil" ? cheilY.email : cardY.email) + 7 * 0.76) * sy;
-    doc.setFont(key === "cheil" ? "AppleSDGothicNeoL00" : "NanumSquareB", "normal");
+    doc.setFont(key === "cheil" ? cheilRegular : "NanumSquareB", "normal");
     doc.setFontSize(key === "cheil" ? 7 : (key === "hanmi" ? 7 : 12.5 * 0.35));
     doc.setTextColor(30, 41, 59);
     if (key === "hanmi") {
@@ -662,7 +665,7 @@ function renderPureNativeTextStream(
   }
 
   if (config.fields.website && currentData.website) {
-    doc.setFont(key === "cheil" ? "AppleSDGothicNeoB00" : "NanumSquareB", "normal");
+    doc.setFont(key === "cheil" ? cheilBold : "NanumSquareB", "normal");
     doc.setFontSize(key === "cheil" ? 7 : (key === "hanmi" ? 7 : 13.5 * 0.35));
     doc.setTextColor(key === "cheil" ? 15 : 0, key === "cheil" ? 23 : 75, key === "cheil" ? 42 : 150);
     if (key === "cheil") {
@@ -673,7 +676,7 @@ function renderPureNativeTextStream(
   }
 
   // 5. 주소 (Address - 제일엔지니어링 자간 앞면 0.5VA, 뒷면 0.25VA 적용)
-  doc.setFont(key === "cheil" ? "AppleSDGothicNeoL00" : "NanumSquareB", "normal");
+  doc.setFont(key === "cheil" ? cheilRegular : "NanumSquareB", "normal");
   doc.setFontSize(key === "cheil" ? 7 : 7);
   doc.setTextColor(51, 65, 85); // #334155
 
@@ -789,10 +792,12 @@ export async function generateCardPrintPdf(order: OrderLike): Promise<void> {
     await registerFontToDoc(doc, "/fonts/NanumSquareEB.ttf", "NanumSquareEB");
     await registerFontToDoc(doc, "/fonts/NanumSquareB_1.ttf", "NanumSquareB");
     await registerFontToDoc(doc, "/fonts/NanumSquareR.ttf", "NanumSquareR");
-    await registerFontToDoc(doc, "/fonts/NanumSquareR.ttf", "AppleSDGothicNeoL00");
-    await registerFontToDoc(doc, "/fonts/NanumSquareR.ttf", "AppleSDGothicNeo");
-    await registerFontToDoc(doc, "/fonts/NanumSquareB_1.ttf", "AppleSDGothicNeoB00");
-    await registerFontToDoc(doc, "/fonts/NanumSquareB_1.ttf", "AppleSDGothicNeoB");
+    if (!cheil) {
+      await registerFontToDoc(doc, "/fonts/NanumSquareR.ttf", "AppleSDGothicNeoL00");
+      await registerFontToDoc(doc, "/fonts/NanumSquareR.ttf", "AppleSDGothicNeo");
+      await registerFontToDoc(doc, "/fonts/NanumSquareB_1.ttf", "AppleSDGothicNeoB00");
+      await registerFontToDoc(doc, "/fonts/NanumSquareB_1.ttf", "AppleSDGothicNeoB");
+    }
     await registerFontToDoc(doc, "/fonts/NanumSquare.ttf", "NanumSquare");
 
     // --- Page 1: 앞면 (배경 이미지/그래픽 + Pure Native Text Stream) ---
