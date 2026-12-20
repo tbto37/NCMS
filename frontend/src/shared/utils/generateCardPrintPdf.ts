@@ -1,7 +1,9 @@
 import { jsPDF } from "jspdf";
 import * as opentype from "opentype.js";
 import type { BusinessCardInputData } from "@/shared/types/businessCard";
-import { CARD_TEMPLATE_SPECS } from "@/shared/constants/cardTemplates";
+import { CARD_TEMPLATE_SPECS, isCheilTemplate } from "@/shared/constants/cardTemplates";
+import { drawCheilArtwork, getCheilCompanyId } from "./cheilArtwork";
+import { cheilTitleOffset, loadCheilTitleFont } from "./cheilTitle";
 import { getHanmiFrontAddressLines, getHanmiBackAddressLines, getCheilBackAddressLines, getCheilOfficeAddressLines, getCondensedLetterSpacing, getCheilCardY } from "@/components/card/SvgBusinessCardPreview";
 
 interface OrderLike {
@@ -166,8 +168,11 @@ function renderBackgroundGraphics(
     }
   }
 
-  // 3. 슬로건 이미지 ("Smiling Technology" - 위아래 높이 살짝 축소 15.5pt)
-  if (config.showSlogan && sloganAssetBase64) {
+  // 제일 상호와 슬로건만 EPS 도형으로 그린다. 원래 PDF의 기준점과 폭을 유지한다.
+  const cheil = isCheilTemplate(tidStr);
+  if (cheil && config.showSlogan) {
+    drawCheilArtwork(doc, "slogan", config.sloganSpec.x * sx, 232 * sy, 143 * sx);
+  } else if (config.showSlogan && sloganAssetBase64) {
     let sloganSpec = config.sloganSpec || {
       x: 35,
       y: 239,
@@ -197,7 +202,7 @@ function renderBackgroundGraphics(
   }
 
   // 4. 상호 이미지 (Company Name Asset - 제일엔지니어링 앞면 -6, 뒷면 -2 오프셋 적용)
-  if (config.fields.companyName && companyNameAssetBase64) {
+  if (config.fields.companyName && (cheil || companyNameAssetBase64)) {
     const isCheilOffice = tidStr === "5" || tidStr.includes("cheil_build_office") || tidStr.includes("본사 현장사무실");
     let companyYBase = (key === "cheil" && cheilY?.companyName !== undefined ? cheilY.companyName : (!isBack ? 124 : 121));
     if (key === "cheil" && !isCheilOffice) {
@@ -211,6 +216,11 @@ function renderBackgroundGraphics(
     const isTemplate4 = tidStr === "4" || tidStr.includes("cheil_front_name");
     if (key === "cheil" && isTemplate4 && !isBack) {
       companyW = 122 * sx;
+    }
+
+    if (cheil) {
+      drawCheilArtwork(doc, getCheilCompanyId(tidStr, isBack), companyX, companyY, companyW);
+      return;
     }
 
     if (key === "hanmi") {
@@ -304,7 +314,8 @@ function renderPureNativeTextStream(
   cardData: any,
   isBack: boolean,
   tidStr: string,
-  cheilYParam?: any
+  cheilYParam?: any,
+  titleFont: opentype.Font | null = null
 ) {
   const front = cardData.front || {};
   const back = cardData.back || {};
@@ -438,6 +449,9 @@ function renderPureNativeTextStream(
   }
 
   // 2. 부서 / 직급 (제일엔지니어링 디자인 명세 6pt NanumSquareB 적용)
+  const cheil = isCheilTemplate(tidStr);
+  const offset = (first: string, next: string) =>
+    cheilTitleOffset(titleFont, first, next, 6 * 25.4 / 72);
   if (!isBack) {
     if (isCheilOffice) {
       if (front.department) {
@@ -456,6 +470,7 @@ function renderPureNativeTextStream(
         const pos2 = (front.position2 || "").trim();
         const combinedPos = [pos1, pos2].filter(Boolean).join(" / ");
         const basePosSvgY = front.department ? 77 : 60;
+        const positionX = 220 * sx + offset(front.department, combinedPos);
 
         if (pos1 && pos2 && combinedPos.length > 30) {
           // 직책 과 직급이 합쳐서 30 자 넘어가면 직급이 다음줄로
@@ -464,25 +479,25 @@ function renderPureNativeTextStream(
           doc.setFontSize(6);
           doc.setTextColor(30, 41, 59);
           if (pos1.length > 28) {
-            doc.text(pos1, 220 * sx, pos1PdfY, { charSpace: -0.23 });
+            doc.text(pos1, positionX, pos1PdfY, { charSpace: -0.23 });
           } else {
-            doc.text(pos1, 220 * sx, pos1PdfY);
+            doc.text(pos1, positionX, pos1PdfY);
           }
 
           const pos2PdfY = (basePosSvgY + 17 + 6 * 0.76) * sy + 2.0;
           doc.setFont("NanumSquareB", "normal");
           doc.setFontSize(6);
-          doc.setTextColor(71, 85, 105);
-          doc.text(pos2, 220 * sx, pos2PdfY);
+          doc.setTextColor(30, 41, 59);
+          doc.text(pos2, 220 * sx + offset(front.department || pos1, pos2), pos2PdfY);
         } else if (combinedPos) {
           const posPdfY = (basePosSvgY + 6 * 0.76) * sy + 2.0;
           doc.setFont("NanumSquareB", "normal");
           doc.setFontSize(6);
           doc.setTextColor(30, 41, 59);
           if (pos1.length > 28) {
-            doc.text(combinedPos, 220 * sx, posPdfY, { charSpace: -0.23 });
+            doc.text(combinedPos, positionX, posPdfY, { charSpace: -0.23 });
           } else {
-            doc.text(combinedPos, 220 * sx, posPdfY);
+            doc.text(combinedPos, positionX, posPdfY);
           }
         }
       }
@@ -515,8 +530,9 @@ function renderPureNativeTextStream(
         }
         doc.setFont("NanumSquareB", "normal");
         doc.setFontSize(fontSize);
-        doc.setTextColor(key === "cheil" ? 71 : 30, key === "cheil" ? 85 : 41, key === "cheil" ? 105 : 59);
-        doc.text(front.position2, x, y);
+        if (key === "cheil" && !cheil) doc.setTextColor(71, 85, 105);
+        else doc.setTextColor(30, 41, 59);
+        doc.text(front.position2, x + offset(deptPosText, front.position2), y);
       }
     }
   }
@@ -541,12 +557,14 @@ function renderPureNativeTextStream(
         const options2 = back.position2.length >= 45 ? { charSpace: -0.12 } : undefined;
         doc.setFont("NanumSquareB", "normal");
         doc.setFontSize(6);
-        doc.setTextColor(71, 85, 105);
+        if (cheil) doc.setTextColor(30, 41, 59);
+        else doc.setTextColor(71, 85, 105);
+        const x = 220 * sx + offset(cBackText, back.position2);
         const y = (79 + 6 * 0.76) * sy + 2.0;
         if (options2) {
-          doc.text(back.position2, 220 * sx, y, options2);
+          doc.text(back.position2, x, y, options2);
         } else {
-          doc.text(back.position2, 220 * sx, y);
+          doc.text(back.position2, x, y);
         }
       }
     } else {
@@ -736,6 +754,8 @@ export async function generateCardPrintPdf(order: OrderLike): Promise<void> {
   const tidStr = templateId.toLowerCase();
   const key = tidStr.includes("hanmi") || tidStr === "3" ? "hanmi" : "cheil";
   const specGroup = CARD_TEMPLATE_SPECS[key] || CARD_TEMPLATE_SPECS.cheil;
+  const cheil = isCheilTemplate(tidStr);
+  const titleFont = cheil ? await loadCheilTitleFont() : null;
 
   // public/fonts 디렉토리 내 실존 폰트 파일 100% 매핑 로드
   const fontUlsungdo = await loadFontFile("/fonts/HYWULM.TTF") || await loadFontFile(encodeURI("/fonts/HY울릉도E.ttf"));
@@ -782,8 +802,8 @@ export async function generateCardPrintPdf(order: OrderLike): Promise<void> {
       : "/cheil/cheil_build_front_name.jpg";
     const companyNameFrontAssetBase64 = key === "hanmi"
       ? await fetchLogoBase64("/hanmi/hanmi_front_name.jpg")
-      : await fetchLogoBase64(cheilFrontAssetUrl);
-    const cheilSmileBase64 = key === "cheil" ? await fetchLogoBase64("/cheil/cheil_smile.jpg") : "";
+      : cheil ? "" : await fetchLogoBase64(cheilFrontAssetUrl);
+    const cheilSmileBase64 = key === "cheil" && !cheil ? await fetchLogoBase64("/cheil/cheil_smile.jpg") : "";
 
     // 앞면 배경 그래픽 100% 신뢰성 직출력 (하단 바, 로고 이미지, 슬로건 이미지, 상호 이미지)
     const isCheilOffice = tidStr === "5" || tidStr.includes("cheil_build_office") || tidStr.includes("본사 현장사무실");
@@ -804,7 +824,7 @@ export async function generateCardPrintPdf(order: OrderLike): Promise<void> {
     );
 
     // 앞면 100% 살아있는 Pure Native Vector Text Stream 직접 출력
-    renderPureNativeTextStream(doc, key, specGroup.front, cardData, false, tidStr, frontCheilY);
+    renderPureNativeTextStream(doc, key, specGroup.front, cardData, false, tidStr, frontCheilY, titleFont);
 
     const isSingleSided = tidStr === "5" || tidStr.includes("cheil_build_office") || tidStr.includes("본사 현장사무실");
 
@@ -814,7 +834,7 @@ export async function generateCardPrintPdf(order: OrderLike): Promise<void> {
       const backLogoBase64 = await fetchLogoBase64(specGroup.back.logoUrl);
       const companyNameBackAssetBase64 = key === "hanmi"
         ? await fetchLogoBase64("/hanmi/hanmi_back_name.jpg")
-        : await fetchLogoBase64("/cheil/cheil_back_name.jpg");
+        : cheil ? "" : await fetchLogoBase64("/cheil/cheil_back_name.jpg");
 
       // 뒷면 배경 그래픽 100% 신뢰성 직출력 (하단 바, 로고 이미지, 슬로건 이미지, 상호 이미지)
       const backCheilY = getCheilCardY(cardData, specGroup.back, true, false);
@@ -831,7 +851,7 @@ export async function generateCardPrintPdf(order: OrderLike): Promise<void> {
       );
 
       // 뒷면 100% 살아있는 Pure Native Vector Text Stream 직접 출력
-      renderPureNativeTextStream(doc, key, specGroup.back, cardData, true, tidStr);
+      renderPureNativeTextStream(doc, key, specGroup.back, cardData, true, tidStr, undefined, titleFont);
     }
 
     // 파일 저장 (형식: YYYYMMDD-주문번호-고객사명(한미 혹은 제일)-이름.pdf)

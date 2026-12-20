@@ -43,6 +43,12 @@ export function isCheilOfficeTemplate(templateId?: number | string | null): bool
   return tidStr === "5" || tidStr.includes("cheil_build_office") || tidStr.includes("본사 현장사무실");
 }
 
+// 기본 양식(1번)도 제일 배치를 사용하므로 제일 전용 보정은 실제 제일 양식에만 적용한다.
+export function isCheilTemplate(templateId: string): boolean {
+  const id = templateId.toLowerCase();
+  return id === "2" || id === "4" || id.includes("cheil") || isCheilOfficeTemplate(id);
+}
+
 export function wrapTextLines(text: string, maxCharsPerLine: number = 28): string[] {
   if (!text) return [];
   const trimmed = text.trim();

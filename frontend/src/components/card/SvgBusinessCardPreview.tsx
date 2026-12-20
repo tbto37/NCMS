@@ -1,6 +1,22 @@
 import React, { useState, useEffect } from "react";
 import type { BusinessCardInputData } from "@/shared/types/businessCard";
-import { CARD_TEMPLATE_SPECS, isCheilOfficeTemplate, isSingleSidedTemplate, wrapTextLines } from "@/shared/constants/cardTemplates";
+import { CARD_TEMPLATE_SPECS, isCheilOfficeTemplate, isCheilTemplate, isSingleSidedTemplate, wrapTextLines } from "@/shared/constants/cardTemplates";
+import { getCheilArtwork, getCheilCompanyId, type CheilArtId } from "@/shared/utils/cheilArtwork";
+import { cheilTitleOffset, loadCheilTitleFont } from "@/shared/utils/cheilTitle";
+import type { Font } from "opentype.js";
+
+function CheilArtwork({ id, x, y, width, height }: {
+  id: CheilArtId; x: number; y: number; width: number; height: number;
+}) {
+  const art = getCheilArtwork(id);
+  // 기존 이미지의 xMinYMin meet 배치를 유지한다.
+  const scale = Math.min(width / art.width, height / art.height);
+  return (
+    <g transform={`translate(${x} ${y}) scale(${scale})`} fill={art.fill} data-artwork={id}>
+      {art.paths.map((d, index) => <path key={index} d={d} />)}
+    </g>
+  );
+}
 
 interface SvgBusinessCardPreviewProps {
   templateId?: number | string;
@@ -274,6 +290,14 @@ export default function SvgBusinessCardPreview({
   const tidStr = String(templateId || "").toLowerCase();
   const isCheilOffice = isCheilOfficeTemplate(templateId);
   const isSingleSided = isSingleSidedTemplate(templateId);
+  const cheil = isCheilTemplate(tidStr);
+  const [titleFont, setTitleFont] = useState<Font | null>(null);
+  useEffect(() => {
+    if (!cheil) return;
+    let active = true;
+    loadCheilTitleFont().then(font => { if (active) setTitleFont(font); });
+    return () => { active = false; };
+  }, [cheil]);
 
   if (isSingleSided && isBack) {
     return null;
@@ -507,6 +531,9 @@ export default function SvgBusinessCardPreview({
   };
 
   const imageSrc = logoBase64 || config.logoUrl;
+  const titleClass = cheil ? "cheil-job-line" : undefined;
+  const titleOffset = (first: string, next: string) =>
+    cheil ? cheilTitleOffset(titleFont, first, next, 12.5) : 0;
 
   return (
     <div className="flex w-full items-center justify-center rounded-lg bg-slate-50/60 p-1 md:p-2 overflow-hidden">
@@ -553,6 +580,13 @@ export default function SvgBusinessCardPreview({
                 font-weight: 700;
               }
               text { forced-color-adjust: none; color-scheme: light; }
+              @layer base {
+                text.cheil-job-line {
+                  font-family: 'NanumSquareB', 'NanumSquare', sans-serif !important;
+                  font-weight: 700;
+                  fill: #1e293b;
+                }
+              }
             `}</style>
           </defs>
           {/* 하단 풀 블레이드 바 (제일엔지니어링만 사용, 한미글로벌은 백그라운드 클린) */}
@@ -580,8 +614,10 @@ export default function SvgBusinessCardPreview({
             />
           )}
 
-          {/* 좌측 하단: 슬로건 ("Smiling Technology" -> /cheil/cheil_smile.jpg 이미지 교체) */}
-          {config.showSlogan && (
+          {/* 좌측 하단 슬로건 */}
+          {config.showSlogan && (cheil ? (
+            <CheilArtwork id="slogan" {...sloganSpec} />
+          ) : (
             <image
               href="/cheil/cheil_smile.jpg"
               xlinkHref="/cheil/cheil_smile.jpg"
@@ -591,7 +627,7 @@ export default function SvgBusinessCardPreview({
               height={sloganSpec.height}
               preserveAspectRatio="xMinYMin meet"
             />
-          )}
+          ))}
 
           {/* 중앙 세로 구분선 (필요시에만) */}
           {config.showCenterLine && (
@@ -622,11 +658,10 @@ export default function SvgBusinessCardPreview({
               <>
                 {front.department && (
                   <text
+                    className={titleClass}
                     x={220}
                     y={60}
                     fontSize={12.5}
-                    fontWeight="500"
-                    fill="#1e293b"
                     letterSpacing={getCondensedLetterSpacing(front.department, 29)}
                     dominantBaseline="hanging"
                   >
@@ -634,20 +669,24 @@ export default function SvgBusinessCardPreview({
                   </text>
                 )}
                 {(front.position1 || front.position2) && (() => {
-                  const posText = [front.position1, front.position2].filter(Boolean).join(" / ");
-                  return (
+                  const first = (front.position1 || "").trim();
+                  const second = (front.position2 || "").trim();
+                  const combined = [first, second].filter(Boolean).join(" / ");
+                  // 5번 PDF의 기존 30자 초과 분리 기준과 동일하게 표시한다.
+                  const lines = first && second && combined.length > 30 ? [first, second] : [combined];
+                  return lines.map((posText, index) => (
                     <text
-                      x={220}
-                      y={front.department ? 77 : 60}
+                      key={index}
+                      className={titleClass}
+                      x={220 + titleOffset(front.department || lines[0], posText)}
+                      y={(front.department ? 77 : 60) + index * 17}
                       fontSize={12.5}
-                      fontWeight="500"
-                      fill="#1e293b"
                       letterSpacing={getCondensedLetterSpacing(posText, 29)}
                       dominantBaseline="hanging"
                     >
                       {posText}
                     </text>
-                  );
+                  ));
                 })()}
               </>
             ) : (
@@ -659,6 +698,7 @@ export default function SvgBusinessCardPreview({
                   const threshold = key === "cheil" ? 29 : 26;
                   return (
                     <text
+                      className={titleClass}
                       x={config.fields.departmentPosition.x}
                       y={config.fields.departmentPosition.y}
                       fontSize={config.fields.departmentPosition.fontSize}
@@ -674,9 +714,11 @@ export default function SvgBusinessCardPreview({
                 })()}
                 {front.position2 && (() => {
                   const threshold = key === "cheil" ? 29 : 26;
+                  const first = front.department || front.position1;
                   return (
                     <text
-                      x={config.fields.position2?.x || (key === "cheil" ? 220 : 268)}
+                      className={titleClass}
+                      x={(config.fields.position2?.x || (key === "cheil" ? 220 : 268)) + titleOffset(first, front.position2)}
                       y={config.fields.position2?.y || (key === "cheil" ? 79 : 94)}
                       fontSize={config.fields.position2?.fontSize || (key === "cheil" ? 12.5 : 12.2)}
                       fontWeight={config.fields.position2?.fontWeight || (key === "cheil" ? "400" : "700")}
@@ -699,6 +741,7 @@ export default function SvgBusinessCardPreview({
                     const cBackText = [back.department, back.position1?.replace(/\/$/, "").trim()].filter(Boolean).join(" / ");
                     return (
                       <text
+                        className={titleClass}
                         x={config.fields.departmentPosition?.x || 220}
                         y={62}
                         fontSize={12.5}
@@ -714,7 +757,8 @@ export default function SvgBusinessCardPreview({
                   })()}
                   {back.position2 && (
                     <text
-                      x={config.fields.position2?.x || 220}
+                      className={titleClass}
+                      x={(config.fields.position2?.x || 220) + titleOffset(back.department || back.position1, back.position2)}
                       y={79}
                       fontSize={12.5}
                       fontWeight="400"
@@ -789,6 +833,14 @@ export default function SvgBusinessCardPreview({
                 width={!isBack ? 143.7 : 159.9}
                 height={14.2}
                 preserveAspectRatio="xMinYMin meet"
+              />
+            ) : cheil ? (
+              <CheilArtwork
+                id={getCheilCompanyId(tidStr, isBack)}
+                x={config.fields.companyName.x}
+                y={cheilY.companyName}
+                width={!isBack ? 217.6 : 216.5}
+                height={!isBack ? 13.8 : 8.8}
               />
             ) : (
               <image
