@@ -11,6 +11,7 @@
 # Java / Gradle
 .gradle/
 build/
+/backend/bin/
 out/
 *.class
 gradle-*/
